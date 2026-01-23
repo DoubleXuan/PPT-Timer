@@ -42,7 +42,8 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "icon": "build/icon.png"
     },
     "files": [
       "dist/**/*",
