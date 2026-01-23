@@ -13,7 +13,7 @@ function createWindow() {
   // 创建浏览器窗口
   const win = new BrowserWindow({
     width: 200,   // 初始宽度
-    height: 80,   // 初始高度
+    height: 120,   // Increased height for controls
     x: width - 220, // 默认定位在右上角
     y: 40,
     webPreferences: {

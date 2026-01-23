@@ -120,9 +120,9 @@ const Clock = () => {
         }
     };
 
-    // Drag region style
+    // Drag region style - Main container is always draggable
     const dragStyle = {
-        WebkitAppRegion: (isHovered && !isEditingTimer) ? 'no-drag' : 'drag', // Disable drag when interacting
+        WebkitAppRegion: 'drag',
     };
 
     return (
@@ -130,8 +130,9 @@ const Clock = () => {
             style={{
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'center',
+                justifyContent: 'flex-start', // Prevent jumping by aligning to top
                 alignItems: 'center',
+                paddingTop: '10px', // Fixed offset from top
                 height: '100vh',
                 width: '100vw',
                 userSelect: 'none',
@@ -169,7 +170,8 @@ const Clock = () => {
                         cursor: mode === 'timer' ? 'pointer' : 'default',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '8px'
+                        gap: '8px',
+                        WebkitAppRegion: mode === 'timer' ? 'no-drag' : 'undefined', // Allow click only in timer mode
                     }}
                 >
                     {isEditingTimer ? (
