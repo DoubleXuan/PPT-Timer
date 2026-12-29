@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 RELEASE_DIR="$ROOT_DIR/release"
 APP_NAME="PPT Timer"
-VERSION="2.0.0"
+VERSION="2.0.1"
 ARCH="$(uname -m)"
 BUNDLE_ID="com.ppttimer.app"
 
@@ -66,7 +66,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key>
   <string>$VERSION</string>
   <key>CFBundleVersion</key>
-  <string>2</string>
+  <string>3</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key>

@@ -15,12 +15,14 @@ public enum PPTPollOutput: Equatable, Sendable {
 
 public final class PPTMonitor {
     private let pollInterval: TimeInterval
+    private let initialScriptTimeout: TimeInterval
     private let scriptTimeout: TimeInterval
     private let onStatusChange: @Sendable (PPTSlideshowStatus) -> Void
 
     private let queue = DispatchQueue(label: "com.ppttimer.ppt-monitor", qos: .utility)
     private var isStopped = false
     private var isSlideshowActive = false
+    private var hasCompletedFirstCheck = false
     private var pendingWorkItem: DispatchWorkItem?
     private var timeoutWorkItem: DispatchWorkItem?
     private var currentProcess: Process?
@@ -49,10 +51,12 @@ public final class PPTMonitor {
 
     public init(
         pollInterval: TimeInterval = 2.0,
+        initialScriptTimeout: TimeInterval = 60.0,
         scriptTimeout: TimeInterval = 5.0,
         onStatusChange: @escaping @Sendable (PPTSlideshowStatus) -> Void
     ) {
         self.pollInterval = pollInterval
+        self.initialScriptTimeout = initialScriptTimeout
         self.scriptTimeout = scriptTimeout
         self.onStatusChange = onStatusChange
     }
@@ -108,6 +112,14 @@ public final class PPTMonitor {
             // Preserve previous state so transient AppleScript errors never reset a running timer
             return (currentActive, nil)
         }
+    }
+
+    static func effectiveTimeout(
+        hasCompletedFirstCheck: Bool,
+        initialTimeout: TimeInterval = 60.0,
+        regularTimeout: TimeInterval = 5.0
+    ) -> TimeInterval {
+        hasCompletedFirstCheck ? regularTimeout : initialTimeout
     }
 
     // MARK: - Internal Polling (Non-Blocking)
@@ -182,6 +194,9 @@ public final class PPTMonitor {
                     let data = outputPipe.fileHandleForReading.readDataToEndOfFile()
                     let text = String(data: data, encoding: .utf8) ?? ""
                     output = Self.parseOutput(text)
+                    if output == .active || output == .inactive {
+                        self.hasCompletedFirstCheck = true
+                    }
                 } else {
                     output = .error
                 }
@@ -191,9 +206,15 @@ public final class PPTMonitor {
             }
         }
 
+        let activeTimeout = Self.effectiveTimeout(
+            hasCompletedFirstCheck: hasCompletedFirstCheck,
+            initialTimeout: initialScriptTimeout,
+            regularTimeout: scriptTimeout
+        )
+
         do {
             try process.run()
-            queue.asyncAfter(deadline: .now() + scriptTimeout, execute: timeoutWork)
+            queue.asyncAfter(deadline: .now() + activeTimeout, execute: timeoutWork)
         } catch {
             timeoutWork.cancel()
             timeoutWorkItem = nil

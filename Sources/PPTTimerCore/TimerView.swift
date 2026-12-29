@@ -249,11 +249,7 @@ public struct TimerView: View {
             }
         } else if store.mode == .timer && !store.timerRunning {
             Button(action: { store.beginEditingTimer() }) {
-                Text(store.formattedDisplay)
-                    .font(.system(size: 36, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundColor(displayTextColor)
-                    .padding(.horizontal, 6)
+                displayTextLabel
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(store.isHovered ? Color.white.opacity(0.08) : Color.clear)
@@ -262,12 +258,17 @@ public struct TimerView: View {
             .buttonStyle(.plain)
             .help("点击编辑倒计时 (MM:SS)")
         } else {
-            Text(store.formattedDisplay)
-                .font(.system(size: store.mode == .stopwatch ? 29 : 34, weight: .bold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundColor(displayTextColor)
-                .frame(minHeight: 40)
+            displayTextLabel
         }
+    }
+
+    private var displayTextLabel: some View {
+        Text(store.formattedDisplay)
+            .font(.system(size: store.mode == .stopwatch ? 29 : 34, weight: .bold, design: .monospaced))
+            .monospacedDigit()
+            .foregroundColor(displayTextColor)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 40)
     }
 
     private var controlsRow: some View {

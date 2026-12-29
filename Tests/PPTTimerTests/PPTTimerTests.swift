@@ -63,8 +63,10 @@ struct PPTTimerTestRunner {
         runTest("parseRejectsOverflowAndInvalidInputs", testParseRejectsOverflowAndInvalidInputs)
         runTest("pptMonitorParseOutput", testPPTMonitorParseOutput)
         runTest("pptMonitorTransitionsPreserveStateOnError", testPPTMonitorTransitionsPreserveStateOnError)
+        runTest("pptMonitorEffectiveTimeout", testPPTMonitorEffectiveTimeout)
         runTest("clickingDigitsWhileRunningDoesNotInterruptCountdown", testClickingDigitsWhileRunningDoesNotInterruptCountdown)
         runTest("editingWhenPausedUpdatesDurationAndFiresFocusCallbacks", testEditingWhenPausedUpdatesDurationAndFiresFocusCallbacks)
+        runTest("unsavedEditIsCommittedWhenSlideshowStarts", testUnsavedEditIsCommittedWhenSlideshowStarts)
         runTest("monotonicCountdownFinishesAndRestartsOnPlay", testMonotonicCountdownFinishesAndRestartsOnPlay)
         runTest("pptSlideshowStartAndEnd", testPPTSlideshowStartAndEnd)
 
@@ -166,6 +168,11 @@ struct PPTTimerTestRunner {
         expectNil(idleError.event)
     }
 
+    private static func testPPTMonitorEffectiveTimeout() {
+        expectEqual(PPTMonitor.effectiveTimeout(hasCompletedFirstCheck: false), 60.0)
+        expectEqual(PPTMonitor.effectiveTimeout(hasCompletedFirstCheck: true), 5.0)
+    }
+
     // MARK: - TimerStore Behavior
 
     @MainActor
@@ -217,6 +224,42 @@ struct PPTTimerTestRunner {
         expectEqual(endedFocus, 1)
         expectEqual(store.timerDuration, 210)
         expectEqual(store.timeLeft, 210)
+    }
+
+    @MainActor
+    private static func testUnsavedEditIsCommittedWhenSlideshowStarts() {
+        let suiteName = "com.ppttimer.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = TimerStore(defaults: defaults)
+        var endedFocus = 0
+        store.onEndEditFocus = { endedFocus += 1 }
+
+        // Valid unsaved edit should be committed and used for countdown
+        store.switchMode(.timer)
+        store.selectPreset(minutes: 5)
+        store.beginEditingTimer()
+        store.editInput = "10:00"
+        store.handlePPTStatus(.started)
+
+        expectFalse(store.isEditingTimer)
+        expectEqual(endedFocus, 1)
+        expectTrue(store.timerRunning)
+        expectEqual(store.timerDuration, 600)
+        expectEqual(store.timeLeft, 600)
+
+        // Invalid unsaved edit should fall back to previous duration (600)
+        store.handlePPTStatus(.ended)
+        store.beginEditingTimer()
+        store.editInput = "invalid"
+        store.handlePPTStatus(.started)
+
+        expectFalse(store.isEditingTimer)
+        expectEqual(endedFocus, 2)
+        expectTrue(store.timerRunning)
+        expectEqual(store.timerDuration, 600)
+        expectEqual(store.timeLeft, 600)
     }
 
     @MainActor

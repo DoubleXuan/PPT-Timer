@@ -40,10 +40,18 @@ public final class TimerStore: ObservableObject {
     public var onQuitRequested: (() -> Void)?
 
     private let defaults: UserDefaults
-    private let uptimeProvider: () -> TimeInterval
+    private let clockProvider: () -> TimeInterval
 
-    private var timerEndUptime: TimeInterval?
-    private var stopwatchStartUptime: TimeInterval = 0
+    nonisolated private static let clockOrigin = ContinuousClock.now
+
+    nonisolated public static func defaultClockSeconds() -> TimeInterval {
+        let elapsed = clockOrigin.duration(to: ContinuousClock.now)
+        let (seconds, attoseconds) = elapsed.components
+        return TimeInterval(seconds) + TimeInterval(attoseconds) / 1_000_000_000_000_000_000.0
+    }
+
+    private var timerEndTime: TimeInterval?
+    private var stopwatchStartTime: TimeInterval = 0
     private var tickTimer: Timer?
 
     private static let clockFormatter: DateFormatter = {
@@ -55,10 +63,10 @@ public final class TimerStore: ObservableObject {
 
     public init(
         defaults: UserDefaults = .standard,
-        uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        uptimeProvider: @escaping () -> TimeInterval = { TimerStore.defaultClockSeconds() }
     ) {
         self.defaults = defaults
-        self.uptimeProvider = uptimeProvider
+        self.clockProvider = uptimeProvider
         let saved = Self.loadSavedDuration(from: defaults)
         self.timerDuration = saved
         self.timeLeft = saved
@@ -131,12 +139,12 @@ public final class TimerStore: ObservableObject {
         case .clock:
             break
         case .timer:
-            timerEndUptime = nil
+            timerEndTime = nil
             timerRunning = false
             timeLeft = timerDuration
             rescheduleTickTimer()
         case .stopwatch:
-            stopwatchStartUptime = 0
+            stopwatchStartTime = 0
             stopwatchRunning = false
             stopwatchMs = 0
             rescheduleTickTimer()
@@ -145,7 +153,7 @@ public final class TimerStore: ObservableObject {
 
     public func selectPreset(minutes: Int) {
         let seconds = minutes * 60
-        timerEndUptime = nil
+        timerEndTime = nil
         timerRunning = false
         timerDuration = seconds
         timeLeft = seconds
@@ -182,19 +190,18 @@ public final class TimerStore: ObservableObject {
         switch status {
         case .started:
             if isEditingTimer {
-                isEditingTimer = false
-                onEndEditFocus?()
+                commitEditingTimer()
             }
             mode = .timer
             timeLeft = timerDuration
-            timerEndUptime = uptimeProvider() + TimeInterval(timerDuration)
+            timerEndTime = clockProvider() + TimeInterval(timerDuration)
             timerRunning = true
             rescheduleTickTimer()
         case .ended:
-            if let endUptime = timerEndUptime {
-                let remaining = max(0, Int(ceil(endUptime - uptimeProvider())))
+            if let endTime = timerEndTime {
+                let remaining = max(0, Int(ceil(endTime - clockProvider())))
                 timeLeft = remaining
-                timerEndUptime = nil
+                timerEndTime = nil
             }
             timerRunning = false
             rescheduleTickTimer()
@@ -211,13 +218,13 @@ public final class TimerStore: ObservableObject {
             }
         }
 
-        if timerRunning, let endUptime = timerEndUptime {
-            let remaining = max(0, Int(ceil(endUptime - uptimeProvider())))
+        if timerRunning, let endTime = timerEndTime {
+            let remaining = max(0, Int(ceil(endTime - clockProvider())))
             if remaining != timeLeft {
                 timeLeft = remaining
             }
             if remaining <= 0 {
-                timerEndUptime = nil
+                timerEndTime = nil
                 timerRunning = false
                 rescheduleTickTimer()
             }
@@ -230,17 +237,17 @@ public final class TimerStore: ObservableObject {
 
     private func toggleTimer() {
         if timerRunning {
-            if let endUptime = timerEndUptime {
-                timeLeft = max(0, Int(ceil(endUptime - uptimeProvider())))
+            if let endTime = timerEndTime {
+                timeLeft = max(0, Int(ceil(endTime - clockProvider())))
             }
-            timerEndUptime = nil
+            timerEndTime = nil
             timerRunning = false
         } else {
             let startSeconds = timeLeft > 0 ? timeLeft : timerDuration
             if timeLeft <= 0 {
                 timeLeft = timerDuration
             }
-            timerEndUptime = uptimeProvider() + TimeInterval(startSeconds)
+            timerEndTime = clockProvider() + TimeInterval(startSeconds)
             timerRunning = true
         }
         rescheduleTickTimer()
@@ -251,14 +258,14 @@ public final class TimerStore: ObservableObject {
             stopwatchMs = currentStopwatchElapsedMs()
             stopwatchRunning = false
         } else {
-            stopwatchStartUptime = uptimeProvider() - (Double(stopwatchMs) / 1000.0)
+            stopwatchStartTime = clockProvider() - (Double(stopwatchMs) / 1000.0)
             stopwatchRunning = true
         }
         rescheduleTickTimer()
     }
 
     private func currentStopwatchElapsedMs() -> Int {
-        max(0, Int((uptimeProvider() - stopwatchStartUptime) * 1000.0))
+        max(0, Int((clockProvider() - stopwatchStartTime) * 1000.0))
     }
 
     private func rescheduleTickTimer() {
