@@ -14,7 +14,7 @@ ZIP_PATH="$RELEASE_DIR/$APP_NAME-$VERSION-$ARCH-mac.zip"
 ICON_SRC="$ROOT_DIR/Assets/icon.png"
 
 echo "==> Building Swift release binary ($ARCH)..."
-(cd "$ROOT_DIR" && swift build -c release)
+(cd "$ROOT_DIR" && swift build -c release --product PPTTimer)
 
 BINARY_PATH="$ROOT_DIR/.build/release/PPTTimer"
 if [[ ! -f "$BINARY_PATH" ]]; then
@@ -23,7 +23,7 @@ if [[ ! -f "$BINARY_PATH" ]]; then
 fi
 
 echo "==> Assembling $APP_NAME.app..."
-rm -rf "$RELEASE_DIR"
+rm -rf "$APP_DIR" "$DMG_PATH" "$ZIP_PATH"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 cp "$BINARY_PATH" "$APP_DIR/Contents/MacOS/PPTTimer"

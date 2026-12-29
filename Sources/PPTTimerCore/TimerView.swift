@@ -144,11 +144,15 @@ struct InlineDurationField: NSViewRepresentable {
 
 // MARK: - Main Timer View
 
-struct TimerView: View {
+public struct TimerView: View {
     @ObservedObject var store: TimerStore
     @State private var pulseOpacity: Double = 0.35
 
-    var body: some View {
+    public init(store: TimerStore) {
+        self.store = store
+    }
+
+    public var body: some View {
         VStack(spacing: 0) {
             cardContent
                 .padding(.top, 10)
@@ -243,7 +247,7 @@ struct TimerView: View {
                     .fill(Color.white.opacity(0.8))
                     .frame(width: 120, height: 1.5)
             }
-        } else if store.mode == .timer {
+        } else if store.mode == .timer && !store.timerRunning {
             Button(action: { store.beginEditingTimer() }) {
                 Text(store.formattedDisplay)
                     .font(.system(size: 36, weight: .bold, design: .monospaced))

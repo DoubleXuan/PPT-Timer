@@ -1,43 +1,48 @@
 import Combine
 import Foundation
 
-enum DisplayMode: String, CaseIterable {
+public enum DisplayMode: String, CaseIterable {
     case clock
     case timer
     case stopwatch
 }
 
 @MainActor
-final class TimerStore: ObservableObject {
-    static let defaultDuration = 5 * 60
-    static let maxDuration = 99 * 60 + 59
-    static let warningThreshold = 30
-    static let presetMinutes = [1, 5, 10, 15]
+public final class TimerStore: ObservableObject {
+    nonisolated public static let defaultDuration = 5 * 60
+    nonisolated public static let maxMinutes = 99
+    nonisolated public static let maxDuration = maxMinutes * 60 + 59
+    nonisolated public static let warningThreshold = 30
+    nonisolated public static let presetMinutes = [1, 5, 10, 15]
 
     private static let durationStorageKey = "ppt-timer.duration"
 
-    @Published var mode: DisplayMode = .clock
-    @Published var currentTime: Date = Date()
+    @Published public var mode: DisplayMode = .clock
+    @Published public var currentTime: Date = Date()
 
     // Timer state
-    @Published var timerDuration: Int
-    @Published var timeLeft: Int
-    @Published var timerRunning: Bool = false
-    @Published var isEditingTimer: Bool = false
-    @Published var editInput: String = ""
+    @Published public var timerDuration: Int
+    @Published public var timeLeft: Int
+    @Published public var timerRunning: Bool = false
+    @Published public var isEditingTimer: Bool = false
+    @Published public var editInput: String = ""
 
     // Stopwatch state (milliseconds)
-    @Published var stopwatchMs: Int = 0
-    @Published var stopwatchRunning: Bool = false
+    @Published public var stopwatchMs: Int = 0
+    @Published public var stopwatchRunning: Bool = false
 
     // Hover state driven by AppKit NSTrackingArea (.activeAlways)
-    @Published var isHovered: Bool = false
+    @Published public var isHovered: Bool = false
 
     // Callbacks into AppDelegate / Window controller
-    var onRequestEditFocus: (() -> Void)?
-    var onQuitRequested: (() -> Void)?
+    public var onRequestEditFocus: (() -> Void)?
+    public var onEndEditFocus: (() -> Void)?
+    public var onQuitRequested: (() -> Void)?
 
-    private var timerEndDate: Date?
+    private let defaults: UserDefaults
+    private let uptimeProvider: () -> TimeInterval
+
+    private var timerEndUptime: TimeInterval?
     private var stopwatchStartUptime: TimeInterval = 0
     private var tickTimer: Timer?
 
@@ -48,8 +53,13 @@ final class TimerStore: ObservableObject {
         return formatter
     }()
 
-    init() {
-        let saved = Self.loadSavedDuration()
+    public init(
+        defaults: UserDefaults = .standard,
+        uptimeProvider: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.defaults = defaults
+        self.uptimeProvider = uptimeProvider
+        let saved = Self.loadSavedDuration(from: defaults)
         self.timerDuration = saved
         self.timeLeft = saved
         rescheduleTickTimer()
@@ -61,7 +71,7 @@ final class TimerStore: ObservableObject {
 
     // MARK: - Computed Display
 
-    var formattedDisplay: String {
+    public var formattedDisplay: String {
         switch mode {
         case .clock:
             return Self.clockFormatter.string(from: currentTime)
@@ -72,15 +82,15 @@ final class TimerStore: ObservableObject {
         }
     }
 
-    var isTimerFinished: Bool {
+    public var isTimerFinished: Bool {
         mode == .timer && !isEditingTimer && timeLeft == 0
     }
 
-    var isTimerWarning: Bool {
+    public var isTimerWarning: Bool {
         mode == .timer && !isEditingTimer && timerRunning && timeLeft > 0 && timeLeft <= Self.warningThreshold
     }
 
-    var isActiveModeRunning: Bool {
+    public var isActiveModeRunning: Bool {
         switch mode {
         case .clock: return false
         case .timer: return timerRunning
@@ -90,10 +100,11 @@ final class TimerStore: ObservableObject {
 
     // MARK: - Actions
 
-    func switchMode(_ next: DisplayMode) {
+    public func switchMode(_ next: DisplayMode) {
         guard next != mode else { return }
         if isEditingTimer {
             isEditingTimer = false
+            onEndEditFocus?()
         }
         if next == .clock {
             currentTime = Date()
@@ -104,7 +115,7 @@ final class TimerStore: ObservableObject {
         rescheduleTickTimer()
     }
 
-    func togglePlayPause() {
+    public func togglePlayPause() {
         switch mode {
         case .clock:
             break
@@ -115,12 +126,12 @@ final class TimerStore: ObservableObject {
         }
     }
 
-    func reset() {
+    public func reset() {
         switch mode {
         case .clock:
             break
         case .timer:
-            timerEndDate = nil
+            timerEndUptime = nil
             timerRunning = false
             timeLeft = timerDuration
             rescheduleTickTimer()
@@ -132,56 +143,58 @@ final class TimerStore: ObservableObject {
         }
     }
 
-    func selectPreset(minutes: Int) {
+    public func selectPreset(minutes: Int) {
         let seconds = minutes * 60
-        timerEndDate = nil
+        timerEndUptime = nil
         timerRunning = false
         timerDuration = seconds
         timeLeft = seconds
-        Self.saveDuration(seconds)
+        saveDuration(seconds)
         rescheduleTickTimer()
     }
 
-    func beginEditingTimer() {
-        guard mode == .timer, !isEditingTimer else { return }
-        if timerRunning {
-            timerEndDate = nil
-            timerRunning = false
-            rescheduleTickTimer()
-        }
+    public func beginEditingTimer() {
+        // Ignore clicks on digits while countdown is running to avoid accidental interruption
+        guard mode == .timer, !timerRunning, !isEditingTimer else { return }
         editInput = Self.formatDuration(timerDuration)
         isEditingTimer = true
         onRequestEditFocus?()
     }
 
-    func commitEditingTimer() {
+    public func commitEditingTimer() {
         guard isEditingTimer else { return }
         if let parsed = Self.parseDurationInput(editInput) {
             timerDuration = parsed
             timeLeft = parsed
-            Self.saveDuration(parsed)
+            saveDuration(parsed)
         }
         isEditingTimer = false
+        onEndEditFocus?()
     }
 
-    func cancelEditingTimer() {
+    public func cancelEditingTimer() {
+        guard isEditingTimer else { return }
         isEditingTimer = false
+        onEndEditFocus?()
     }
 
-    func handlePPTStatus(_ status: PPTSlideshowStatus) {
+    public func handlePPTStatus(_ status: PPTSlideshowStatus) {
         switch status {
         case .started:
-            isEditingTimer = false
+            if isEditingTimer {
+                isEditingTimer = false
+                onEndEditFocus?()
+            }
             mode = .timer
             timeLeft = timerDuration
-            timerEndDate = Date().addingTimeInterval(TimeInterval(timerDuration))
+            timerEndUptime = uptimeProvider() + TimeInterval(timerDuration)
             timerRunning = true
             rescheduleTickTimer()
         case .ended:
-            if let endDate = timerEndDate {
-                let remaining = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+            if let endUptime = timerEndUptime {
+                let remaining = max(0, Int(ceil(endUptime - uptimeProvider())))
                 timeLeft = remaining
-                timerEndDate = nil
+                timerEndUptime = nil
             }
             timerRunning = false
             rescheduleTickTimer()
@@ -190,19 +203,44 @@ final class TimerStore: ObservableObject {
 
     // MARK: - Internal Helpers
 
+    func handleTick() {
+        if mode == .clock {
+            let now = Date()
+            if Int(now.timeIntervalSince1970) != Int(currentTime.timeIntervalSince1970) {
+                currentTime = now
+            }
+        }
+
+        if timerRunning, let endUptime = timerEndUptime {
+            let remaining = max(0, Int(ceil(endUptime - uptimeProvider())))
+            if remaining != timeLeft {
+                timeLeft = remaining
+            }
+            if remaining <= 0 {
+                timerEndUptime = nil
+                timerRunning = false
+                rescheduleTickTimer()
+            }
+        }
+
+        if mode == .stopwatch && stopwatchRunning {
+            stopwatchMs = currentStopwatchElapsedMs()
+        }
+    }
+
     private func toggleTimer() {
         if timerRunning {
-            if let endDate = timerEndDate {
-                timeLeft = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
+            if let endUptime = timerEndUptime {
+                timeLeft = max(0, Int(ceil(endUptime - uptimeProvider())))
             }
-            timerEndDate = nil
+            timerEndUptime = nil
             timerRunning = false
         } else {
             let startSeconds = timeLeft > 0 ? timeLeft : timerDuration
             if timeLeft <= 0 {
                 timeLeft = timerDuration
             }
-            timerEndDate = Date().addingTimeInterval(TimeInterval(startSeconds))
+            timerEndUptime = uptimeProvider() + TimeInterval(startSeconds)
             timerRunning = true
         }
         rescheduleTickTimer()
@@ -213,14 +251,14 @@ final class TimerStore: ObservableObject {
             stopwatchMs = currentStopwatchElapsedMs()
             stopwatchRunning = false
         } else {
-            stopwatchStartUptime = ProcessInfo.processInfo.systemUptime - (Double(stopwatchMs) / 1000.0)
+            stopwatchStartUptime = uptimeProvider() - (Double(stopwatchMs) / 1000.0)
             stopwatchRunning = true
         }
         rescheduleTickTimer()
     }
 
     private func currentStopwatchElapsedMs() -> Int {
-        max(0, Int((ProcessInfo.processInfo.systemUptime - stopwatchStartUptime) * 1000.0))
+        max(0, Int((uptimeProvider() - stopwatchStartUptime) * 1000.0))
     }
 
     private func rescheduleTickTimer() {
@@ -242,41 +280,16 @@ final class TimerStore: ObservableObject {
         tickTimer = timer
     }
 
-    private func handleTick() {
-        if mode == .clock {
-            let now = Date()
-            if Int(now.timeIntervalSince1970) != Int(currentTime.timeIntervalSince1970) {
-                currentTime = now
-            }
-        }
-
-        if timerRunning, let endDate = timerEndDate {
-            let remaining = max(0, Int(ceil(endDate.timeIntervalSinceNow)))
-            if remaining != timeLeft {
-                timeLeft = remaining
-            }
-            if remaining <= 0 {
-                timerEndDate = nil
-                timerRunning = false
-                rescheduleTickTimer()
-            }
-        }
-
-        if mode == .stopwatch && stopwatchRunning {
-            stopwatchMs = currentStopwatchElapsedMs()
-        }
-    }
-
     // MARK: - Formatting & Parsing
 
-    static func formatDuration(_ seconds: Int) -> String {
+    nonisolated public static func formatDuration(_ seconds: Int) -> String {
         let clamped = max(0, seconds)
         let mins = clamped / 60
         let secs = clamped % 60
         return String(format: "%02d:%02d", mins, secs)
     }
 
-    static func formatStopwatch(_ ms: Int) -> String {
+    nonisolated public static func formatStopwatch(_ ms: Int) -> String {
         let clamped = max(0, ms)
         let mins = clamped / 60_000
         let secs = (clamped % 60_000) / 1000
@@ -284,38 +297,46 @@ final class TimerStore: ObservableObject {
         return String(format: "%02d:%02d.%02d", mins, secs, centis)
     }
 
-    static func parseDurationInput(_ raw: String) -> Int? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+    nonisolated public static func parseDurationInput(_ raw: String) -> Int? {
+        let normalized = raw
+            .replacingOccurrences(of: "：", with: ":")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return nil }
 
-        if trimmed.contains(":") {
-            let parts = trimmed.split(separator: ":", omittingEmptySubsequences: false)
+        if normalized.contains(":") {
+            let parts = normalized.split(separator: ":", omittingEmptySubsequences: false)
             guard parts.count == 2,
+                  !parts[0].isEmpty,
                   parts[1].count == 2,
+                  parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
+                  parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
                   let mins = Int(parts[0]),
                   let secs = Int(parts[1]),
-                  mins >= 0,
+                  (0...maxMinutes).contains(mins),
                   (0...59).contains(secs) else {
                 return nil
             }
             let total = mins * 60 + secs
-            return (1...maxDuration).contains(total) ? total : nil
+            return total >= 1 ? total : nil
         }
 
-        guard let mins = Int(trimmed), mins > 0 else { return nil }
-        let total = mins * 60
-        return (1...maxDuration).contains(total) ? total : nil
+        guard normalized.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let mins = Int(normalized),
+              (1...maxMinutes).contains(mins) else {
+            return nil
+        }
+        return mins * 60
     }
 
-    private static func loadSavedDuration() -> Int {
-        let saved = UserDefaults.standard.integer(forKey: durationStorageKey)
+    private static func loadSavedDuration(from defaults: UserDefaults) -> Int {
+        let saved = defaults.integer(forKey: durationStorageKey)
         if (1...maxDuration).contains(saved) {
             return saved
         }
         return defaultDuration
     }
 
-    private static func saveDuration(_ seconds: Int) {
-        UserDefaults.standard.set(seconds, forKey: durationStorageKey)
+    private func saveDuration(_ seconds: Int) {
+        defaults.set(seconds, forKey: Self.durationStorageKey)
     }
 }

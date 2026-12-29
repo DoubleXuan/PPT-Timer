@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-final class FloatingPanel: NSPanel {
-    static let panelWidth: CGFloat = 256
-    static let panelHeight: CGFloat = 172
+public final class FloatingPanel: NSPanel {
+    public static let panelWidth: CGFloat = 256
+    public static let panelHeight: CGFloat = 172
 
     private static let posXKey = "ppt-timer.window.x"
     private static let posYKey = "ppt-timer.window.y"
@@ -12,7 +12,7 @@ final class FloatingPanel: NSPanel {
     private var saveWorkItem: DispatchWorkItem?
     private var moveObserver: NSObjectProtocol?
 
-    init<Content: View>(rootView: Content) {
+    public init<Content: View>(rootView: Content) {
         let initialOrigin = Self.loadInitialOrigin()
         let contentRect = NSRect(
             x: initialOrigin.x,
@@ -65,22 +65,31 @@ final class FloatingPanel: NSPanel {
         saveWorkItem?.cancel()
     }
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    public override var canBecomeKey: Bool { true }
+    public override var canBecomeMain: Bool { false }
 
-    func activateForTextInput() {
-        NSApp.activate(ignoringOtherApps: true)
+    /// Make panel key for inline editing without activating the app, keeping PowerPoint active.
+    public func beginTextInput() {
         makeKeyAndOrderFront(nil)
     }
 
-    func resetToDefaultPosition() {
+    /// Relinquish key window status cleanly so keyboard events return to the active app (e.g. PowerPoint).
+    public func endTextInput() {
+        makeFirstResponder(nil)
+        if isKeyWindow {
+            orderOut(nil)
+            orderFrontRegardless()
+        }
+    }
+
+    public func resetToDefaultPosition() {
         let origin = Self.defaultOrigin()
         setFrameOrigin(origin)
         savePositionNow()
         orderFrontRegardless()
     }
 
-    func savePositionNow() {
+    public func savePositionNow() {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let defaults = UserDefaults.standard

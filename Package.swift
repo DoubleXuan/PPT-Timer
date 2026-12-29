@@ -10,9 +10,19 @@ let package = Package(
         .executable(name: "PPTTimer", targets: ["PPTTimer"])
     ],
     targets: [
+        .target(
+            name: "PPTTimerCore",
+            path: "Sources/PPTTimerCore"
+        ),
         .executableTarget(
             name: "PPTTimer",
+            dependencies: ["PPTTimerCore"],
             path: "Sources/PPTTimer"
+        ),
+        .executableTarget(
+            name: "PPTTimerTests",
+            dependencies: ["PPTTimerCore"],
+            path: "Tests/PPTTimerTests"
         )
     ]
 )

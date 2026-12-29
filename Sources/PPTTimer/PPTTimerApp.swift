@@ -1,4 +1,5 @@
 import AppKit
+import PPTTimerCore
 import SwiftUI
 
 private let showExistingInstanceNotification = Notification.Name("com.ppttimer.app.showExistingInstance")
@@ -64,7 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupPanel() {
         let floatingPanel = FloatingPanel(rootView: TimerView(store: store))
         store.onRequestEditFocus = { [weak floatingPanel] in
-            floatingPanel?.activateForTextInput()
+            floatingPanel?.beginTextInput()
+        }
+        store.onEndEditFocus = { [weak floatingPanel] in
+            floatingPanel?.endTextInput()
         }
         store.onQuitRequested = {
             NSApp.terminate(nil)

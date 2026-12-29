@@ -55,10 +55,11 @@
 - Xcode Command Line Tools（Swift 5.9+）
 - Microsoft PowerPoint（用于 PPT 联动功能）
 
-### 本地运行
+### 本地运行与测试
 
 ```bash
-swift run
+swift run PPTTimer
+swift run PPTTimerTests
 ```
 
 ### 打包 macOS 安装包（.app / .dmg / .zip）
@@ -81,12 +82,16 @@ swift run
 PPT-Timer/
 ├── Package.swift                 # SwiftPM 工程配置
 ├── Sources/
-│   └── PPTTimer/
-│       ├── PPTTimerApp.swift     # 应用入口、单实例锁与菜单栏托盘
+│   ├── PPTTimer/
+│   │   └── PPTTimerApp.swift     # 应用入口、单实例锁与菜单栏托盘
+│   └── PPTTimerCore/
 │       ├── FloatingPanel.swift   # 原生非激活悬浮窗（全屏置顶、位置持久化）
 │       ├── TimerStore.swift      # 时钟 / 倒计时 / 秒表状态机
 │       ├── PPTMonitor.swift      # PowerPoint 放映状态后台监控
 │       └── TimerView.swift       # SwiftUI 毛玻璃悬浮 UI 与悬停交互
+├── Tests/
+│   └── PPTTimerTests/
+│       └── PPTTimerTests.swift   # 解析、计时与 PPT 状态机单元测试
 ├── Assets/
 │   └── icon.png                  # 应用图标源文件
 └── scripts/
